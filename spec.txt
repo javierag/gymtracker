@@ -1,0 +1,44 @@
+This should be an android app to track workouts.
+The workouts are stored in a yaml file and can be exported from the app zipped.
+Each workout should track:
+- day and time
+- per each regular exercise selected sets, weight and reps. Weight can change in each set and ofc reps can be different
+- per each aerobic exercise sets, level, time, set and optionally distance. Each set can be also different but most will have only one set.
+
+Exercise stats abbreviation
+Weight,sets and rep abbreviation: willbe [weight]#r,r,r with r being the number of repos for each set
+In aerobic instead of weight put level as "l[leel number}#t,t,t and t for time in each set (add a time suffix: h,m,s] , if distance is recorder then each time will be hava a ':' am distance appended. For example, l5:10m:2km will be level 5, 10 minutes, 2km. l19:11m:10m,40m:39m will be level 18m, 11 meters and 10minutes, and a secon set of 40 meters and 39 minutes
+It is possible that a aerobic exercise dont records time, just distance in this case itme withwill be 0 without unit.
+It is possible than different sets have different weight or level in this case we use & to separate the different groups of sets of the smae xercise, for examle: 50#3 & 45#6,6
+
+Interface should be:
+- start workout
+- view workout
+- export workout
+
+* Start workout:
+it will automatically register date and time of start. It will ask at hwere gym/place you are, it should remember past places and show them to you in order of frequenc with the option of enter a nre one.
+
+Then you will have (in order) a button to start exercise, the list of exercises done with a edit an resume icon in each, a button to see past workout,  and at last reda done  to end workout
+If you end workout the end time will be registered to
+
+** Start exercise and exercise view
+If you clisck start exercise it should present you to type it name and select if it is aerobic, after that a lsit with all precvious exercises by frquency to just select one.
+Either way you will go to the exercise view that allows you to add sets, the list of sets qith edit and remove button, a button to see pastworkouts, a and a red button to end exercise.
+If you have selected a past exercise the sets should be prefilled with your last sets, is expected to edit/remove them to match your current perfomance
+The button to see pasworkout shud allow you to browse and view past workouts with a text search filter that is pre-filled to the exercise name. You should not be able to modify anything but jsut return to the exercise view
+The 'done' button, ends the exercise and returns you to the workout view
+
+** List of exercises
+That is the lsit of exercises done in the workout, if you click in the edit button you go to the exercise view when you can do the some functionaly that before, the remove button removes it.
+The exercise should be lsited by name and then the abbrevairted form of set and reps
+
+** View workouts
+This allows you t osee past workout, it is the same that the view you can each from the exercise view but there isnt any search prefilled and you return to the workout view
+
+* View workout (from the main menu)
+This would allow you to see workouts, but you have also options of edit, removing and resume. The last option is only available if we are in the same day
+
+* export workout
+This should allow you to export the yaml file with the workouts, zipped
+
