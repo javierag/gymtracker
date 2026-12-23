@@ -1,5 +1,6 @@
 package com.jamor.gymtracker.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,28 +22,30 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
+import kotlinx.coroutines.delay
 import com.jamor.gymtracker.AppContainer
 import com.jamor.gymtracker.GymTrackerApp
 import com.jamor.gymtracker.domain.replaceExercise
 import com.jamor.gymtracker.domain.workout
 import com.jamor.gymtracker.format.describe
+import com.jamor.gymtracker.format.formatMinutes
 import com.jamor.gymtracker.format.formatNumber
 import com.jamor.gymtracker.model.Exercise
 import com.jamor.gymtracker.model.ExerciseKind
 import com.jamor.gymtracker.model.ExerciseSet
 import java.math.BigDecimal
-
-internal enum class TimeUnit(val label: String) { Hours("h"), Minutes("m"), Seconds("s") }
 
 internal enum class DistanceUnit(val label: String) { Meters("m"), Kilometers("km") }
 
@@ -57,10 +60,11 @@ class ExerciseViewModel(
     var reps by mutableStateOf("")
     var level by mutableStateOf("")
     var time by mutableStateOf("")
-    internal var timeUnit by mutableStateOf(TimeUnit.Minutes)
     var distance by mutableStateOf("")
     internal var distanceUnit by mutableStateOf(DistanceUnit.Kilometers)
     var editingIndex by mutableStateOf<Int?>(null)
+    var addedIndex by mutableStateOf<Int?>(null)
+        private set
     var formError by mutableStateOf<String?>(null)
 
     init {
@@ -81,14 +85,22 @@ class ExerciseViewModel(
         }
         val sets = current.sets.toMutableList()
         val index = editingIndex
-        if (index != null && index in sets.indices) {
+        val adding = index == null || index !in sets.indices
+        if (adding) {
+            sets += built
+            addedIndex = sets.lastIndex
+            if (current.kind == ExerciseKind.Aerobic) time = ""
+        } else {
             sets[index] = built
             editingIndex = null
-        } else {
-            sets += built
+            addedIndex = index
         }
         formError = null
         persist(current.copy(sets = sets))
+    }
+
+    fun clearAddedHighlight() {
+        addedIndex = null
     }
 
     fun edit(index: Int) {
@@ -100,13 +112,7 @@ class ExerciseViewModel(
             is ExerciseSet.Aerobic -> {
                 level = set.level.toString()
                 val seconds = set.seconds
-                if (seconds == null) {
-                    time = ""
-                } else {
-                    val (value, unit) = splitDuration(seconds)
-                    time = value.toString()
-                    timeUnit = unit
-                }
+                time = if (seconds == null) "" else formatMinutes(seconds)
                 val meters = set.meters
                 if (meters == null) {
                     distance = ""
@@ -135,6 +141,11 @@ class ExerciseViewModel(
             index -> editingIndex = null
             in (index + 1)..Int.MAX_VALUE -> editingIndex = editing - 1
         }
+        when (val added = addedIndex) {
+            null -> Unit
+            index -> addedIndex = null
+            in (index + 1)..Int.MAX_VALUE -> addedIndex = added - 1
+        }
     }
 
     private fun persist(updated: Exercise) {
@@ -158,11 +169,20 @@ class ExerciseViewModel(
 
     private fun parseOptionalTime(): Int? {
         if (time.isBlank()) return null
-        val value = parseInt(time, minimum = 0, label = "Time") ?: throw IllegalArgumentException("Enter a whole number of time.")
-        return when (timeUnit) {
-            TimeUnit.Hours -> value * 3600
-            TimeUnit.Minutes -> value * 60
-            TimeUnit.Seconds -> value
+        val number = try {
+            BigDecimal(time.trim())
+        } catch (_: NumberFormatException) {
+            throw IllegalArgumentException("Enter a time.")
+        }
+        if (number < BigDecimal.ZERO) throw IllegalArgumentException("Time has to be 0 or more.")
+        val seconds = number.multiply(BigDecimal(60))
+        if (seconds.stripTrailingZeros().scale() > 0) {
+            throw IllegalArgumentException("That fraction is too fine. 3.5 minutes works.")
+        }
+        return try {
+            seconds.intValueExact()
+        } catch (_: ArithmeticException) {
+            throw IllegalArgumentException("That time is too long.")
         }
     }
 
@@ -202,12 +222,6 @@ private fun parseInt(text: String, minimum: Int, label: String): Int? {
     return number
 }
 
-private fun splitDuration(seconds: Int): Pair<Int, TimeUnit> = when {
-    seconds != 0 && seconds % 3600 == 0 -> seconds / 3600 to TimeUnit.Hours
-    seconds != 0 && seconds % 60 == 0 -> seconds / 60 to TimeUnit.Minutes
-    else -> seconds to TimeUnit.Seconds
-}
-
 private fun splitDistance(meters: Int): Pair<String, DistanceUnit> {
     if (meters >= 1000 && meters % 100 == 0) {
         val tenths = meters / 100
@@ -223,6 +237,13 @@ fun ExerciseScreen(workoutId: String, exerciseId: String, nav: NavController) {
     val vm = appViewModel(key = exerciseId) { ExerciseViewModel(container, workoutId, exerciseId) }
     ReloadOnResume(vm::reload)
     val exercise = vm.exercise
+    val highlighted = vm.addedIndex
+    LaunchedEffect(highlighted) {
+        if (highlighted != null) {
+            delay(1200)
+            vm.clearAddedHighlight()
+        }
+    }
 
     GymScaffold(title = "Exercise", onBack = { nav.popBackStack() }) { padding ->
         if (exercise == null) {
@@ -246,8 +267,24 @@ fun ExerciseScreen(workoutId: String, exerciseId: String, nav: NavController) {
                     Text("No sets yet.", style = MaterialTheme.typography.bodyLarge)
                 }
                 exercise.sets.forEachIndexed { index, set ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(describe(set), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    val highlight = index == vm.addedIndex
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(if (highlight) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            describe(set),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (highlight) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        )
                         IconButton(onClick = { vm.edit(index) }) {
                             Icon(Icons.Filled.Edit, contentDescription = "Edit set ${index + 1}")
                         }
@@ -274,9 +311,8 @@ private fun SetForm(vm: ExerciseViewModel, kind: ExerciseKind) {
             NumberField("Reps", vm.reps, KeyboardType.Number) { vm.reps = it }
         } else {
             NumberField("Level", vm.level, KeyboardType.Number) { vm.level = it }
-            NumberField("Time", vm.time, KeyboardType.Number) { vm.time = it }
-            ChoiceRow(TimeUnit.entries, vm.timeUnit, { it.label }) { vm.timeUnit = it }
-            Text("Leave time blank when you did not record it.")
+            NumberField("Minutes", vm.time, KeyboardType.Decimal) { vm.time = it }
+            Text("Minutes, such as 3.5. Leave blank when you did not record it.")
             NumberField("Distance", vm.distance, KeyboardType.Decimal) { vm.distance = it }
             ChoiceRow(DistanceUnit.entries, vm.distanceUnit, { it.label }) { vm.distanceUnit = it }
         }

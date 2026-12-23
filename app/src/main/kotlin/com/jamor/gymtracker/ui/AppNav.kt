@@ -14,6 +14,7 @@ object Routes {
     const val Advanced = "advanced"
     const val JoinExercises = "join/exercises"
     const val JoinPlaces = "join/places"
+    const val JoinTags = "join/tags"
     const val WorkoutPattern = "workout/{workoutId}?finishOnDone={finishOnDone}"
     const val NewExercisePattern = "new-exercise/{workoutId}"
     const val ExercisePattern = "exercise/{workoutId}/{exerciseId}"
@@ -38,8 +39,9 @@ fun AppNav() {
         composable(Routes.Home) { HomeScreen(nav) }
         composable(Routes.Place) { PlaceScreen(nav) }
         composable(Routes.Advanced) { AdvancedScreen(nav) }
-        composable(Routes.JoinExercises) { JoinScreen(exercises = true, nav = nav) }
-        composable(Routes.JoinPlaces) { JoinScreen(exercises = false, nav = nav) }
+        composable(Routes.JoinExercises) { JoinScreen(JoinKind.Exercises, nav) }
+        composable(Routes.JoinPlaces) { JoinScreen(JoinKind.Places, nav) }
+        composable(Routes.JoinTags) { JoinScreen(JoinKind.Tags, nav) }
         composable(
             route = Routes.WorkoutPattern,
             arguments = listOf(

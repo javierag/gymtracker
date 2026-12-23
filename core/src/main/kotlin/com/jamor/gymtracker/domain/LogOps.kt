@@ -92,6 +92,36 @@ fun WorkoutLog.storedPlaceNames(): List<StoredName> =
         .map { (name, items) -> StoredName(name, items.size, null) }
         .sortedWith(compareByDescending<StoredName> { it.count }.thenBy { it.name.lowercase() })
 
+fun WorkoutLog.storedTagNames(): List<StoredName> =
+    workouts.flatMap { it.tags }
+        .groupBy { it }
+        .map { (name, items) -> StoredName(name, items.size, null) }
+        .sortedWith(compareByDescending<StoredName> { it.count }.thenBy { it.name.lowercase() })
+
+fun WorkoutLog.recentTags(): List<String> {
+    val seen = mutableSetOf<String>()
+    val result = mutableListOf<String>()
+    val newestFirst = workouts.withIndex().sortedWith(
+        compareByDescending<IndexedValue<Workout>> { it.value.startedAt }.thenByDescending { it.index },
+    )
+    for (indexed in newestFirst) {
+        for (tag in indexed.value.tags) {
+            if (seen.add(tag.lowercase())) result += tag
+        }
+    }
+    return result
+}
+
+fun normalizeTags(tags: List<String>): List<String> {
+    val seen = mutableSetOf<String>()
+    val result = mutableListOf<String>()
+    for (tag in tags) {
+        val trimmed = tag.trim()
+        if (trimmed.isNotEmpty() && seen.add(trimmed.lowercase())) result += trimmed
+    }
+    return result
+}
+
 fun WorkoutLog.search(query: String): List<Workout> {
     val trimmed = query.trim()
     val filtered = if (trimmed.isEmpty()) {
@@ -99,6 +129,7 @@ fun WorkoutLog.search(query: String): List<Workout> {
     } else {
         workouts.filter { workout ->
             workout.place.contains(trimmed, ignoreCase = true) ||
+                workout.tags.any { it.contains(trimmed, ignoreCase = true) } ||
                 workout.exercises.any { it.name.contains(trimmed, ignoreCase = true) }
         }
     }
@@ -109,11 +140,38 @@ fun WorkoutLog.search(query: String): List<Workout> {
         .map { it.value }
 }
 
-fun WorkoutLog.startWorkout(id: String, place: String, at: Instant): WorkoutLog {
+fun WorkoutLog.startWorkout(
+    id: String,
+    place: String,
+    at: Instant,
+    tags: List<String> = emptyList(),
+): WorkoutLog {
     val trimmed = place.trim()
     require(trimmed.isNotEmpty()) { "Place is required" }
-    return copy(workouts = workouts + Workout(id = id, place = trimmed, startedAt = at))
+    return copy(
+        workouts = workouts + Workout(
+            id = id,
+            place = trimmed,
+            startedAt = at,
+            tags = normalizeTags(tags),
+        ),
+    )
 }
+
+fun WorkoutLog.startFrom(newId: String, sourceId: String, at: Instant): WorkoutLog {
+    val source = workout(sourceId) ?: return this
+    return copy(
+        workouts = workouts + Workout(
+            id = newId,
+            place = source.place,
+            startedAt = at,
+            tags = source.tags,
+        ),
+    )
+}
+
+fun WorkoutLog.setTags(id: String, tags: List<String>): WorkoutLog =
+    updateWorkout(id) { it.copy(tags = normalizeTags(tags)) }
 
 fun WorkoutLog.endWorkout(id: String, at: Instant): WorkoutLog =
     updateWorkout(id) { it.copy(endedAt = at) }
@@ -182,6 +240,47 @@ fun WorkoutLog.joinPlaces(sources: Set<String>, resultName: String): JoinOutcome
         },
     )
     return JoinOutcome.Updated(updated, changing.size, changing.size)
+}
+
+fun WorkoutLog.joinTags(sources: Set<String>, resultName: String): JoinOutcome {
+    val result = resultName.trim()
+    if (sources.isEmpty()) return JoinOutcome.Rejected.EmptySelection
+    if (result.isEmpty()) return JoinOutcome.Rejected.BlankName
+    var entries = 0
+    var workoutCount = 0
+    val updatedWorkouts = workouts.map { workout ->
+        if (workout.tags.none { it in sources }) return@map workout
+        val next = collapseTags(workout.tags, sources, result)
+        if (next == workout.tags) {
+            workout
+        } else {
+            workoutCount++
+            entries += workout.tags.count { tag ->
+                val rewritten = if (tag in sources) result else tag
+                rewritten != tag || next.none { it == tag }
+            }
+            workout.copy(tags = next)
+        }
+    }
+    if (workoutCount == 0) return JoinOutcome.Unchanged(this)
+    return JoinOutcome.Updated(copy(workouts = updatedWorkouts), entries, workoutCount)
+}
+
+private fun collapseTags(tags: List<String>, sources: Set<String>, result: String): List<String> {
+    val indexByKey = LinkedHashMap<String, Int>()
+    val out = mutableListOf<String>()
+    for (raw in tags) {
+        val tag = if (raw in sources) result else raw
+        val key = tag.lowercase()
+        val existing = indexByKey[key]
+        if (existing == null) {
+            indexByKey[key] = out.size
+            out += tag
+        } else if (tag == result && out[existing] != result) {
+            out[existing] = result
+        }
+    }
+    return out
 }
 
 private fun WorkoutLog.updateWorkout(id: String, block: (Workout) -> Workout): WorkoutLog {

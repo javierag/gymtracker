@@ -9,14 +9,17 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 object WorkoutExporter {
-    fun share(context: Context, yaml: ByteArray) {
+    fun share(context: Context, yaml: ByteArray, zip: Boolean) {
         val directory = File(context.cacheDir, "export").apply { mkdirs() }
-        val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
-        val file = File(directory, "gymtracker-$stamp.zip")
-        file.writeBytes(ZipExport.zipWorkouts(yaml))
+        val file = if (zip) {
+            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmm"))
+            File(directory, "gymtracker-$stamp.zip").also { it.writeBytes(ZipExport.zipWorkouts(yaml)) }
+        } else {
+            File(directory, "workouts.yaml").also { it.writeBytes(yaml) }
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/zip"
+            type = if (zip) "application/zip" else "application/yaml"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

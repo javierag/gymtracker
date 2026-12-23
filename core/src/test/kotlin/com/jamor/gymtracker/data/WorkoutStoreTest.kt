@@ -55,6 +55,7 @@ class WorkoutStoreTest {
         assertTrue(yaml.contains("weight: 50\n"))
         assertFalse(yaml.contains("endedAt"))
         assertFalse(yaml.contains("seconds"))
+        assertFalse(yaml.contains("tags:"))
         assertEquals(log, codec.decode(yaml))
 
         val directory = Files.createTempDirectory("gymtracker").toFile()
@@ -64,6 +65,38 @@ class WorkoutStoreTest {
         assertEquals(log, store.load())
         assertFalse(directory.resolve("workouts.yaml.tmp").exists())
         assertEquals(yaml, store.readBytes().decodeToString())
+    }
+
+    @Test
+    fun tagsRoundTripAndOldFilesWithoutTagsStillDecode() {
+        val codec = WorkoutCodec()
+        val log = WorkoutLog(
+            workouts = listOf(
+                Workout(
+                    id = "w1",
+                    place = "Gym",
+                    startedAt = Instant.parse("2026-12-19T18:04:00Z"),
+                    tags = listOf("legs", "fatigued"),
+                ),
+            ),
+        )
+        val yaml = codec.encode(log)
+        assertTrue(yaml.contains("tags:\n"))
+        assertTrue(yaml.contains("\"legs\""))
+        assertTrue(yaml.contains("\"fatigued\""))
+        assertEquals(log, codec.decode(yaml))
+
+        val old = """
+            version: 1
+            workouts:
+              - id: "w1"
+                place: "Gym"
+                startedAt: "2026-12-19T18:04:00Z"
+                exercises: []
+        """.trimIndent() + "\n"
+        val decoded = codec.decode(old)
+        assertEquals(emptyList(), decoded.workouts.single().tags)
+        assertEquals("Gym", decoded.workouts.single().place)
     }
 
     @Test

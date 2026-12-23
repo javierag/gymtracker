@@ -30,6 +30,12 @@ class WorkoutCodec {
             if (workout.endedAt != null) {
                 line("    endedAt: ${yamlString(workout.endedAt.toString())}")
             }
+            if (workout.tags.isNotEmpty()) {
+                line("    tags:")
+                for (tag in workout.tags) {
+                    line("      - ${yamlString(tag)}")
+                }
+            }
             if (workout.exercises.isEmpty()) {
                 line("    exercises: []")
                 continue
@@ -103,6 +109,7 @@ private data class FileWorkout(
     val place: String,
     val startedAt: String,
     val endedAt: String? = null,
+    val tags: List<String> = emptyList(),
     val exercises: List<FileExercise> = emptyList(),
 )
 
@@ -131,6 +138,7 @@ private fun FileWorkout.toDomain(): Workout = Workout(
     place = place,
     startedAt = startedAt.toInstant(),
     endedAt = endedAt?.toInstant(),
+    tags = tags,
     exercises = exercises.map { it.toDomain() },
 )
 

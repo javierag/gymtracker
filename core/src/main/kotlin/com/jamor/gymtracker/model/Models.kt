@@ -22,6 +22,7 @@ data class Workout(
     val place: String,
     val startedAt: Instant,
     val endedAt: Instant? = null,
+    val tags: List<String> = emptyList(),
     val exercises: List<Exercise> = emptyList(),
 )
 

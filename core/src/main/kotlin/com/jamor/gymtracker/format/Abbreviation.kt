@@ -4,6 +4,7 @@ import com.jamor.gymtracker.model.Exercise
 import com.jamor.gymtracker.model.ExerciseKind
 import com.jamor.gymtracker.model.ExerciseSet
 import java.math.BigDecimal
+import java.math.RoundingMode
 
 class NotationException(message: String) : IllegalArgumentException(message)
 
@@ -25,10 +26,18 @@ fun formatNumber(value: Double): String =
 
 fun formatTime(seconds: Int?): String = when {
     seconds == null -> "0"
-    seconds == 0 -> "0s"
+    seconds == 0 -> "0m"
     seconds % 3600 == 0 -> "${seconds / 3600}h"
-    seconds % 60 == 0 -> "${seconds / 60}m"
-    else -> "${seconds}s"
+    else -> "${formatMinutes(seconds)}m"
+}
+
+fun formatMinutes(seconds: Int): String {
+    val minutes = try {
+        BigDecimal.valueOf(seconds.toLong()).divide(BigDecimal.valueOf(60))
+    } catch (_: ArithmeticException) {
+        BigDecimal.valueOf(seconds.toLong()).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP)
+    }
+    return minutes.stripTrailingZeros().toPlainString()
 }
 
 fun formatDistance(meters: Int): String {
@@ -133,13 +142,18 @@ private class NotationParser(private val text: String) {
             if (token == "0") return null
             fail("time unit")
         }
-        if ('.' in token) fail("fractional time")
-        val value = token.toInt()
-        return when (unit) {
-            'h' -> value * 3600
-            'm' -> value * 60
-            's' -> value
+        val value = BigDecimal(token)
+        val seconds = when (unit) {
+            'h' -> value.multiply(BigDecimal(3600))
+            'm' -> value.multiply(BigDecimal(60))
+            's' -> if ('.' in token) fail("fractional seconds") else value
             else -> fail("time unit")
+        }
+        if (seconds.stripTrailingZeros().scale() > 0) fail("time")
+        return try {
+            seconds.intValueExact()
+        } catch (_: ArithmeticException) {
+            fail("time")
         }
     }
 

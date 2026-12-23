@@ -178,17 +178,90 @@ class LogOpsTest {
         assertEquals(2, updated.workouts)
     }
 
+    @Test
+    fun recentTagsUseTheNewestSpellingAndStartCopiesNormalizedTags() {
+        val log = WorkoutLog(
+            workouts = listOf(
+                workout("old", "Gym", earlier, ended = earlier, tags = listOf("Legs", "sore")),
+                workout("newer", "Gym", later, tags = listOf("legs", "fatigued")),
+                workout("same-time", "Gym", later, tags = listOf("Hotel")),
+            ),
+        )
+        assertEquals(listOf("Hotel", "legs", "fatigued", "sore"), log.recentTags())
+
+        val started = log.startWorkout("w", "Gym", later, listOf(" Legs ", "legs", "", "fatigued"))
+        assertEquals(listOf("Legs", "fatigued"), started.workout("w")?.tags)
+    }
+
+    @Test
+    fun startFromCopiesPlaceAndTagsButNotExercises() {
+        val source = workout(
+            "src",
+            "Hotel",
+            earlier,
+            exercise("e", "Squat", ExerciseKind.Strength, listOf(ExerciseSet.Strength(40.0, 8))),
+            ended = earlier,
+            tags = listOf("legs", "fatigued"),
+        )
+        val log = WorkoutLog(workouts = listOf(source))
+        val copied = log.startFrom("new", "src", later).workout("new")
+        assertEquals("Hotel", copied?.place)
+        assertEquals(listOf("legs", "fatigued"), copied?.tags)
+        assertEquals(emptyList(), copied?.exercises)
+        assertNull(copied?.endedAt)
+        assertEquals(later, copied?.startedAt)
+        assertEquals(source, log.startFrom("missing", "gone", later).workouts.single())
+    }
+
+    @Test
+    fun searchMatchesTags() {
+        val log = WorkoutLog(
+            workouts = listOf(
+                workout("a", "Downtown", earlier, ended = earlier, tags = listOf("push")),
+                workout("b", "Hotel", later, tags = listOf("Legs")),
+            ),
+        )
+        assertEquals(listOf("b"), log.search("legs").map { it.id })
+    }
+
+    @Test
+    fun joinTagsRewritesCollapsesAndLeavesOtherTags() {
+        val log = WorkoutLog(
+            workouts = listOf(
+                workout("a", "Gym", earlier, ended = earlier, tags = listOf("Legs", "arms")),
+                workout("b", "Gym", later, tags = listOf("leg", "LEGS", "fresh")),
+                workout("c", "Hotel", later, ended = later, tags = listOf("fatigued")),
+            ),
+        )
+        val updated = assertIs<JoinOutcome.Updated>(log.joinTags(setOf("Legs", "leg", "LEGS"), "legs"))
+        assertEquals(listOf("legs", "arms"), updated.log.workout("a")?.tags)
+        assertEquals(listOf("legs", "fresh"), updated.log.workout("b")?.tags)
+        assertEquals(listOf("fatigued"), updated.log.workout("c")?.tags)
+        assertEquals(2, updated.workouts)
+        assertEquals(3, updated.entries)
+        val collided = WorkoutLog(
+            workouts = listOf(workout("d", "Gym", later, tags = listOf("Legs", "arms"))),
+        )
+        val merged = assertIs<JoinOutcome.Updated>(collided.joinTags(setOf("arms"), "legs"))
+        assertEquals(listOf("legs"), merged.log.workout("d")?.tags)
+        assertIs<JoinOutcome.Rejected.BlankName>(log.joinTags(setOf("Legs"), " "))
+        assertIs<JoinOutcome.Rejected.EmptySelection>(log.joinTags(emptySet(), "legs"))
+        assertIs<JoinOutcome.Unchanged>(log.joinTags(setOf("fatigued"), "fatigued"))
+    }
+
     private fun workout(
         id: String,
         place: String,
         started: Instant,
         exercise: Exercise? = null,
         ended: Instant? = null,
+        tags: List<String> = emptyList(),
     ) = Workout(
         id = id,
         place = place,
         startedAt = started,
         endedAt = ended,
+        tags = tags,
         exercises = listOfNotNull(exercise),
     )
 

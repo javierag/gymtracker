@@ -58,8 +58,9 @@ class AbbreviationTest {
         assertRoundTrip(distanceOnly)
 
         val recordedZero = aerobic(ExerciseSet.Aerobic(5, 0, null))
-        assertEquals("l5#0s", format(recordedZero))
+        assertEquals("l5#0m", format(recordedZero))
         assertRoundTrip(recordedZero)
+        assertEquals(recordedZero.sets, parse("l5#0s", ExerciseKind.Aerobic))
     }
 
     @Test
@@ -84,8 +85,18 @@ class AbbreviationTest {
     @Test
     fun oneDecimalKilometerRoundTrips() {
         val exercise = aerobic(ExerciseSet.Aerobic(4, 90, 1500))
-        assertEquals("l4#90s:1.5km", format(exercise))
+        assertEquals("l4#1.5m:1.5km", format(exercise))
         assertRoundTrip(exercise)
+        assertEquals(exercise.sets, parse("l4#90s:1.5km", ExerciseKind.Aerobic))
+    }
+
+    @Test
+    fun fractionalMinutesRoundTrip() {
+        val exercise = aerobic(ExerciseSet.Aerobic(5, 210, null))
+        assertEquals("l5#3.5m", format(exercise))
+        assertRoundTrip(exercise)
+        assertEquals("Level 5, 3.5 min", describe(exercise.sets.single()))
+        assertFailsWith<NotationException> { parse("l5#3.01m", ExerciseKind.Aerobic) }
     }
 
     @Test

@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -28,7 +29,9 @@ import androidx.navigation.NavController
 import com.jamor.gymtracker.GymTrackerApp
 import com.jamor.gymtracker.domain.endWorkout
 import com.jamor.gymtracker.domain.formatClock
+import com.jamor.gymtracker.domain.recentTags
 import com.jamor.gymtracker.domain.removeExercise
+import com.jamor.gymtracker.domain.setTags
 import com.jamor.gymtracker.domain.workout
 import com.jamor.gymtracker.format.format
 import com.jamor.gymtracker.model.Exercise
@@ -40,6 +43,8 @@ class WorkoutViewModel(
 ) : ViewModel() {
     var workout by mutableStateOf<Workout?>(null)
         private set
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
     var pendingRemove by mutableStateOf<Exercise?>(null)
 
     init {
@@ -47,7 +52,14 @@ class WorkoutViewModel(
     }
 
     fun reload() {
-        workout = container.store.load().workout(workoutId)
+        val log = container.store.load()
+        workout = log.workout(workoutId)
+        suggestions = log.recentTags()
+    }
+
+    fun setTags(tags: List<String>) {
+        container.store.update { it.setTags(workoutId, tags) }
+        reload()
     }
 
     fun removePending() {
@@ -87,22 +99,30 @@ fun WorkoutScreen(workoutId: String, finishOnDone: Boolean, nav: NavController) 
             return@GymScaffold
         }
         Column(
-            Modifier.fillMaxSize().padding(padding).padding(16.dp),
+            Modifier.fillMaxSize().padding(padding).padding(16.dp).imePadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(workout.place, style = MaterialTheme.typography.headlineSmall)
-            Text("Started ${formatClock(workout.startedAt, container.zone())}")
-            val endedAt = workout.endedAt
-            if (endedAt != null) {
-                Text("Ended ${formatClock(endedAt, container.zone())}")
-                if (!finishOnDone) Text("Editing a past workout. Done keeps the original times.")
-            }
-            BigButton("Start exercise", onClick = { nav.navigate(Routes.newExercise(workout.id)) })
-            if (workout.exercises.isEmpty()) {
-                Text("No exercises yet.", style = MaterialTheme.typography.bodyLarge)
-            }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(workout.exercises, key = { it.id }) { exercise ->
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(workout.place, style = MaterialTheme.typography.headlineSmall)
+                Text("Started ${formatClock(workout.startedAt, container.zone())}")
+                val endedAt = workout.endedAt
+                if (endedAt != null) {
+                    Text("Ended ${formatClock(endedAt, container.zone())}")
+                    if (!finishOnDone) Text("Editing a past workout. Done keeps the original times.")
+                }
+                TagEditor(
+                    tags = workout.tags,
+                    suggestions = vm.suggestions,
+                    onChange = vm::setTags,
+                )
+                BigButton("Start exercise", onClick = { nav.navigate(Routes.newExercise(workout.id)) })
+                if (workout.exercises.isEmpty()) {
+                    Text("No exercises yet.", style = MaterialTheme.typography.bodyLarge)
+                }
+                workout.exercises.forEach { exercise ->
                     ExerciseRow(
                         exercise = exercise,
                         onEdit = { nav.navigate(Routes.exercise(workout.id, exercise.id)) },

@@ -5,7 +5,7 @@
         android:name=".GymTrackerApp"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher_foreground"
-        android:label="Gym Tracker"
+        android:label="wheelofpain"
         android:supportsRtl="true"
         android:theme="@style/Theme.GymTracker">
         <activity

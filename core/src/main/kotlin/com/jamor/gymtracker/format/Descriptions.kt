@@ -16,17 +16,15 @@ fun describe(set: ExerciseSet): String = when (set) {
 }
 
 fun describeDuration(seconds: Int): String = when {
-    seconds == 0 -> "0 sec"
+    seconds == 0 -> "0 min"
     seconds % 3600 == 0 -> {
         val hours = seconds / 3600
         if (hours == 1) "1 hr" else "$hours hr"
     }
-    seconds % 60 == 0 -> {
-        val minutes = seconds / 60
-        if (minutes == 1) "1 min" else "$minutes min"
+    else -> {
+        val minutes = formatMinutes(seconds)
+        if (minutes == "1") "1 min" else "$minutes min"
     }
-    seconds == 1 -> "1 sec"
-    else -> "$seconds sec"
 }
 
 fun describeDistance(meters: Int): String {

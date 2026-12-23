@@ -3,7 +3,8 @@ package com.jamor.gymtracker.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,10 +35,12 @@ import androidx.navigation.NavController
 import com.jamor.gymtracker.GymTrackerApp
 import com.jamor.gymtracker.domain.formatClock
 import com.jamor.gymtracker.domain.formatDuration
+import com.jamor.gymtracker.domain.inProgress
 import com.jamor.gymtracker.domain.otherInProgress
 import com.jamor.gymtracker.domain.removeWorkout
 import com.jamor.gymtracker.domain.resumeWorkout
 import com.jamor.gymtracker.domain.search
+import com.jamor.gymtracker.domain.startFrom
 import com.jamor.gymtracker.domain.startsOn
 import com.jamor.gymtracker.domain.workout
 import com.jamor.gymtracker.format.describe
@@ -113,6 +116,13 @@ fun HistoryScreen(mode: String, initialQuery: String, nav: NavController) {
                             }
                             nav.navigate(Routes.workout(workout.id, finishOnDone = true))
                         },
+                        onNewFrom = {
+                            if (log.inProgress() == null) {
+                                val id = container.newId()
+                                container.store.update { it.startFrom(id, workout.id, container.now()) }
+                                nav.navigate(Routes.workout(id, finishOnDone = true))
+                            }
+                        },
                         onRemove = { pendingDelete = workout },
                     )
                 }
@@ -121,6 +131,7 @@ fun HistoryScreen(mode: String, initialQuery: String, nav: NavController) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HistoryRow(
     workout: Workout,
@@ -131,6 +142,7 @@ private fun HistoryRow(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onResume: () -> Unit,
+    onNewFrom: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val sameDay = workout.startsOn(today, zone)
@@ -142,18 +154,29 @@ private fun HistoryRow(
             val duration = workout.endedAt?.let { formatDuration(workout.startedAt, it) } ?: "In progress"
             val names = workout.exercises.joinToString(", ") { it.name }.ifBlank { "No exercises" }
             Text("$duration · $names", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (workout.tags.isNotEmpty()) {
+                Text(workout.tags.joinToString(", "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         if (manage) {
-            Row {
+            val anotherOpen = log.inProgress() != null
+            FlowRow {
                 TextButton(onClick = onEdit) { Text("Edit") }
                 TextButton(onClick = onRemove) { Text("Remove") }
                 if (sameDay) {
                     TextButton(onClick = onResume, enabled = !blocked) { Text("Resume") }
                 }
+                TextButton(onClick = onNewFrom, enabled = !anotherOpen) { Text("New from this") }
             }
             if (sameDay && blocked) {
                 Text(
                     "Finish the open workout before resuming this one.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (anotherOpen) {
+                Text(
+                    "Finish the open workout before starting another.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -192,6 +215,9 @@ fun WorkoutDetailScreen(workoutId: String, nav: NavController) {
                 Text(formatDuration(workout.startedAt, endedAt))
             } else {
                 Text("In progress")
+            }
+            if (workout.tags.isNotEmpty()) {
+                Text(workout.tags.joinToString(", "))
             }
             if (workout.exercises.isEmpty()) {
                 Text("No exercises.")
